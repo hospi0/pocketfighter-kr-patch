@@ -361,14 +361,14 @@ def build(pac):
     n_ = struct.unpack_from('<I', pac, 0)[0]
     for i in range(n_):
         t, s_ = struct.unpack_from('<2I', pac, 8 + 8 * i)
-        if t == 0x1E: struct.pack_into('<I', newpac, 8 + 8 * i + 4, len(out))
+        if t == 0x1E: struct.pack_into('<I', newpac, 8 + 8 * i + 4, max(len(out), s_))   # 크기는 원래 이상
     newpac[opspr.O7:opspr.O7 + len(t7)] = t7
     return bytes(newpac), news, len(placed)
 
 
 def verify(pac, newpac, news):
     o8, o7 = pac[opspr.O8:opspr.O8 + opspr.S8], pac[opspr.O7:opspr.O7 + opspr.S7]
-    n_ = struct.unpack_from('<I', newpac, 0)[0]; s8 = [struct.unpack_from('<2I', newpac, 8 + 8 * i)[1] for i in range(n_) if struct.unpack_from('<2I', newpac, 8 + 8 * i)[0] == 0x1E][0]
+    s8 = 0x10000
     n8, n7 = newpac[opspr.O8:opspr.O8 + s8], newpac[opspr.O7:opspr.O7 + opspr.S7]
     nrec, ro = all_records(o8); _, rn = all_records(n8)
     bad = 0

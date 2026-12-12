@@ -46,7 +46,38 @@ def trans():
         rows += list(csv.DictReader(open(p, encoding='utf-8'), delimiter='\t'))
     assert all(r['번역'].strip() for r in rows), '빈 번역'
     for r in rows: r['번역'] = '|'.join(PUNCT_SP.sub(r'\1', x) for x in r['번역'].split('|'))
+    for r in rows:                                   # 타바사 말풍선(줄칸 10): 실제로는 11칸에서 저절로 꺾임 → 원문 «|» 버리고 낱말 단위로 다시 나눔
+        if r['구분'] == '만드는파이터' and r['줄칸'] == '10':
+            r['번역'] = '|'.join(wrap_words(PUNCT_SP.sub(r'\1', r['번역'].replace('|', ' ')), BALLOON_W))
+            assert r['번역'].count('|') + 1 <= BALLOON_LINES, ('말풍선 줄 수 넘침', r['번호'], r['번역'])
     return rows
+
+
+BALLOON_W, BALLOON_LINES = 11, 5                     # 12-12 실기 스샷으로 잼(«갑자기 모르는 아저씨» 11칸 뒤 꺾임, 5줄 보임)
+PUNCT_BREAK = set('.,!?…、。~')
+
+
+def wrap_words(t, W):
+    """낱말 단위 줄 나눔: 공백(꺾는 자리면 지움)·문장부호 뒤에서 끊음. 한 낱말이 W 보다 길면 그 안에서 끊음."""
+    toks = []; cur = ''
+    for ch in t:
+        if ch == ' ':
+            if cur: toks.append((cur, True)); cur = ''
+            continue
+        cur += ch
+        if ch in PUNCT_BREAK: toks.append((cur, False)); cur = ''
+    if cur: toks.append((cur, False))
+    lines = []; line = ''; sp = False
+    for tok, after_sp in toks:
+        add = (' ' if (line and sp) else '') + tok
+        if line and len(line) + len(add) > W:
+            lines.append(line); line = tok
+        else:
+            line += add
+        while len(line) > W: lines.append(line[:W]); line = line[W:]
+        sp = after_sp
+    if line: lines.append(line)
+    return lines
 
 
 def kcell(c, orig_font, body=kfont.BODY, shadow=kfont.SHADOW):
@@ -65,11 +96,14 @@ def put_font(pacname, typ, cells):
     d = get(pacname); n, tot, ents, end = parse(d)
     for i, (t, o, s) in enumerate(ents):
         if t != typ: continue
-        nxt = ents[i + 1][1] if i + 1 < len(ents) else len(d)
         data = b''.join(cells)
-        assert len(data) <= nxt - o, ('판 자리 넘침', pacname, len(cells), (nxt - o) // 128)
-        d[o:nxt] = data + b'\0' * (nxt - o - len(data))
-        struct.pack_into('<I', d, 8 + 8 * i + 4, len(data))          # 항목 크기
+        rnd = lambda x: (x + 0x7FF) & ~0x7FF
+        ns = max(s, len(data))
+        # ⛔게임은 항목 크기를 0x800 올림해 다음 항목 위치를 셈 — 올림 값이 원래와 달라지면 뒤 항목이 전부 어긋남
+        #   (12-12 SELECT.PAC 0x10D 를 0x10C00→0x10380 으로 줄여 캐릭터 선택 그림이 날아감). 크기는 원래 이상, 올림 값 같게.
+        assert rnd(ns) == rnd(s), ('판 자리 넘침(0x800 칸)', pacname, len(cells), hex(s), hex(len(data)))
+        d[o:o + rnd(s)] = data + b'\0' * (rnd(s) - len(data))
+        struct.pack_into('<I', d, 8 + 8 * i + 4, ns)
         return
     raise KeyError((pacname, typ))
 

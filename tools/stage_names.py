@@ -157,7 +157,7 @@ def build(pac):
     n_, total = struct.unpack_from('<2I', pac, 0)
     for i in range(n_):
         t, s = struct.unpack_from('<2I', pac, 8 + 8 * i)
-        if t == 8: struct.pack_into('<I', newpac, 8 + 8 * i + 4, len(out))
+        if t == 8: struct.pack_into('<I', newpac, 8 + 8 * i + 4, max(len(out), s))   # 크기는 원래 이상(0x800 올림 같게)
     newpac[o7:o7 + len(t7)] = t7
     return bytes(newpac), previews, len(blob), len(out)
 
