@@ -52,17 +52,23 @@ def trans():
         if not box: continue
         W, L = box; t = r['번역']; lead = ''
         while t.startswith('|'): lead += '|'; t = t[1:]
-        lines = wrap_words(PUNCT_SP.sub(r'\1', t.replace('|', ' ')), W)
+        src = PUNCT_SP.sub(r'\1', t.replace('|', ' '))
+        lines = wrap_words(src, W)
+        if box in SELF_WRAP:                         # 엔진이 W칸 뒤 스스로 꺾는 상자: W−1 칸으로 나눔(꽉 찬 줄+«|» = 빈 줄 막음)
+            lines = wrap_words(src, W - 1)
         r['번역'] = lead + '|'.join(lines)
         assert len(lead) + len(lines) <= L, ('자동 줄바꿈 상자 줄 수 넘침', r['번호'], W, L, r['번역'])
     return rows
 
 
 BALLOON_W, BALLOON_LINES = 11, 5                     # 12-12 실기 스샷으로 잼(«갑자기 모르는 아저씨» 11칸 뒤 꺾임, 5줄 보임)
-AUTO_BOXES = [(0xE3BC, 0xE72E, 21, 3),               # 캐릭터 설명
+AUTO_BOXES = [(0xE3BC, 0xE72E, 18, 3),               # 캐릭터 설명(12-12 실기: 엔진이 18칸 뒤 스스로 꺾음 — 원문 34·22자 줄 «|» 없음. 옛 21 은 «공|격력이» 끊김)
               (0x1115C, 0x11468, 12, 4),             # 성격 진단 결과 코멘트(받은 스샷: 12칸 뒤 꺾임·4줄)
               (0x1151A, 0x1188C, 12, 3),             # 비유하면·장래 항목(첫 줄 이름표 자리 + 2줄)
               (0x1188C, 0x11F58, 17, 2)]             # 아이템 카드 설명(GET CARD 스샷 2줄)
+
+
+SELF_WRAP = {(18, 3)}                                # 캐릭터 설명 상자
 
 
 def auto_box(r):
@@ -79,12 +85,14 @@ PUNCT_BREAK = set('.,!?…、。~')
 def wrap_words(t, W):
     """낱말 단위 줄 나눔: 공백(꺾는 자리면 지움)·문장부호 뒤에서 끊음. 한 낱말이 W 보다 길면 그 안에서 끊음."""
     toks = []; cur = ''
-    for ch in t:
+    for i, ch in enumerate(t):
         if ch == ' ':
             if cur: toks.append((cur, True)); cur = ''
             continue
         cur += ch
-        if ch in PUNCT_BREAK: toks.append((cur, False)); cur = ''
+        asc = lambda c: c.isascii() and c.isalnum()
+        if ch in PUNCT_BREAK and not (i and i + 1 < len(t) and asc(t[i - 1]) and asc(t[i + 1])):   # K.O. 같은 영문 사이 부호에선 안 끊음
+            toks.append((cur, False)); cur = ''
     if cur: toks.append((cur, False))
     lines = []; line = ''; sp = False
     for tok, after_sp in toks:
