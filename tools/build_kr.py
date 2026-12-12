@@ -46,11 +46,17 @@ def trans():
         rows += list(csv.DictReader(open(p, encoding='utf-8'), delimiter='\t'))
     assert all(r['번역'].strip() for r in rows), '빈 번역'
     for r in rows: r['번역'] = '|'.join(PUNCT_SP.sub(r'\1', x) for x in r['번역'].split('|'))
+    for r in rows:                                   # 12-12 실기 «능력파워 타입»: 이름표 «능력» 뒤에 타입 문자열이 바로 붙어 찍힘 → 이름표 끝 띄어쓰기
+        if r['구분'] == '만드는파이터' and r['위치'].split(':')[1].split('.')[0].upper() in LABEL_SP and not r['번역'].endswith(' '):
+            r['번역'] += ' '
     for r in rows:                                   # 자동 줄바꿈 상자: 원문 «|» 버리고 낱말 단위로 다시 나눔(앞 빈 줄은 유지 — 이름표 자리)
         if r['구분'] != '만드는파이터': continue
         box = auto_box(r)
         if not box: continue
         W, L = box; t = r['번역']; lead = ''
+        a = int(r['위치'].split(':')[1].split('.')[0], 16)
+        if LABEL_ITEMS[0] <= a < LABEL_ITEMS[1] and not t.startswith('|'):
+            t = '|' + t                              # 12-12 실기: 이름표(어울리는 일은·비유하면·장래는) 뒤에 이어 붙던 항목 → 다음 줄부터(«장래는힘이»·«믿음|직한» 막음)
         while t.startswith('|'): lead += '|'; t = t[1:]
         src = PUNCT_SP.sub(r'\1', t.replace('|', ' '))
         lines = wrap_words(src, W)
@@ -68,7 +74,9 @@ AUTO_BOXES = [(0xE3BC, 0xE72E, 18, 3),               # 캐릭터 설명(12-12 �
               (0x1188C, 0x11F58, 17, 2)]             # 아이템 카드 설명(GET CARD 스샷 2줄)
 
 
-SELF_WRAP = {(18, 3)}                                # 캐릭터 설명 상자
+LABEL_SP = {'11468'}                                 # 能力(뒤에 타입 이름이 붙어 찍힘)
+LABEL_ITEMS = (0x1153E, 0x1188C)                     # 적성 직업·비유·장래 항목(이름표 0x1151A~0x1153E 뒤에 이어 찍힘)
+SELF_WRAP = {(18, 3), (12, 3), (12, 4)}               # 엔진이 W칸 뒤 스스로 꺾는 상자(캐릭터 설명·결과 코멘트·적성/비유/장래 — 12-12 실기 «믿음|직한»)
 
 
 def auto_box(r):
