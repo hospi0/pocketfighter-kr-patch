@@ -46,14 +46,33 @@ def trans():
         rows += list(csv.DictReader(open(p, encoding='utf-8'), delimiter='\t'))
     assert all(r['번역'].strip() for r in rows), '빈 번역'
     for r in rows: r['번역'] = '|'.join(PUNCT_SP.sub(r'\1', x) for x in r['번역'].split('|'))
-    for r in rows:                                   # 타바사 말풍선(줄칸 10): 실제로는 11칸에서 저절로 꺾임 → 원문 «|» 버리고 낱말 단위로 다시 나눔
-        if r['구분'] == '만드는파이터' and r['줄칸'] == '10':
-            r['번역'] = '|'.join(wrap_words(PUNCT_SP.sub(r'\1', r['번역'].replace('|', ' ')), BALLOON_W))
-            assert r['번역'].count('|') + 1 <= BALLOON_LINES, ('말풍선 줄 수 넘침', r['번호'], r['번역'])
+    for r in rows:                                   # 자동 줄바꿈 상자: 원문 «|» 버리고 낱말 단위로 다시 나눔(앞 빈 줄은 유지 — 이름표 자리)
+        if r['구분'] != '만드는파이터': continue
+        box = auto_box(r)
+        if not box: continue
+        W, L = box; t = r['번역']; lead = ''
+        while t.startswith('|'): lead += '|'; t = t[1:]
+        lines = wrap_words(PUNCT_SP.sub(r'\1', t.replace('|', ' ')), W)
+        r['번역'] = lead + '|'.join(lines)
+        assert len(lead) + len(lines) <= L, ('자동 줄바꿈 상자 줄 수 넘침', r['번호'], W, L, r['번역'])
     return rows
 
 
 BALLOON_W, BALLOON_LINES = 11, 5                     # 12-12 실기 스샷으로 잼(«갑자기 모르는 아저씨» 11칸 뒤 꺾임, 5줄 보임)
+AUTO_BOXES = [(0xE3BC, 0xE72E, 21, 3),               # 캐릭터 설명
+              (0x1115C, 0x11468, 12, 4),             # 성격 진단 결과 코멘트(받은 스샷: 12칸 뒤 꺾임·4줄)
+              (0x1151A, 0x1188C, 12, 3),             # 비유하면·장래 항목(첫 줄 이름표 자리 + 2줄)
+              (0x1188C, 0x11F58, 17, 2)]             # 아이템 카드 설명(GET CARD 스샷 2줄)
+
+
+def auto_box(r):
+    if r['줄칸'] == '10': return BALLOON_W, BALLOON_LINES
+    a = int(r['위치'].split(':')[1].split('.')[0], 16)
+    for s0, s1, W, L in AUTO_BOXES:
+        if s0 <= a < s1: return W, L
+    return None
+
+
 PUNCT_BREAK = set('.,!?…、。~')
 
 
@@ -109,8 +128,8 @@ def put_font(pacname, typ, cells):
 
 
 def make_font(chars, orig_font):
-    """0 = 빈칸, 1.. = 글자. → (칸 목록, 글자→번호)"""
-    cells = [orig_font[0]]; code = {c: 0 for c in SP}
+    """0 = 빈칸, 1·2 = «다음» 아이콘 움직임 두 장(원본 그대로 — 12-12 실기 «연출연출»), 3.. = 글자. → (칸 목록, 글자→번호)"""
+    cells = list(orig_font[:3]); code = {c: 0 for c in SP}
     for c in chars:
         if c in code: continue
         code[c] = len(cells); cells.append(kcell(c, orig_font))
