@@ -392,6 +392,11 @@ def main():
     assert title_gfx.verify(origop, newop, news) == 0, '타이틀 그림 검사 실패'
     op[:] = newop
     log.append('타이틀 그림 %d개: 새 칸 %d · 다른 그림 그대로' % (len(news), ncell))
+    # 백업 메뉴 가나 메시지 19개(MDL/BACKUP.MDL + STAGE/ASCII.PAC 0x100 가나 칸) — tools/backup_kr.py (12-12 실기 제보)
+    import backup_kr
+    ap, bm = get('STAGE_ASCII.PAC'), get('MDL_BACKUP.MDL')
+    nap, nbm, nsyl, nblob = backup_kr.build(bytes(ap), bytes(bm)); ap[:] = nap; bm[:] = nbm
+    log.append('백업 메뉴 메시지 19개: 음절 %d/%d · 자료 %d B' % (nsyl, len(backup_kr.SLOTS), nblob))
     for nm, b in files.items():
         o = rd(nm); assert len(b) == len(o), ('크기 바뀜', nm)
         open(os.path.join(OUT, nm), 'wb').write(bytes(b))
